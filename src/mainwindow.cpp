@@ -1,5 +1,7 @@
 #include <algorithm>
 
+#include <QApplication>
+#include <QScopeGuard>
 #include <QToolButton>
 #include <QMessageBox>
 
@@ -330,6 +332,18 @@ void MainWindow::onCallsignEntryReturnPressed()
 
 		terms.insert(callStr);
 	}
+
+	if (terms.empty())
+		return;
+
+	// The lookup is synchronous, so paint the status before it blocks the event loop.
+	QLabel searchStatus(tr("Searching…"), ui->callsignEntryArea);
+	ui->callsignEntryLayout->addWidget(&searchStatus);
+	searchStatus.show();
+	ui->callsignEntryLayout->activate();
+	QApplication::setOverrideCursor(Qt::BusyCursor);
+	const auto restoreCursor = qScopeGuard([] { QApplication::restoreOverrideCursor(); });
+	ui->callsignEntryArea->repaint();
 
 	AppCommand cmd;
 	cmd.setSearchTerms(terms);

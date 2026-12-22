@@ -46,6 +46,7 @@ private:
 	std::string renderHtmlForCallsign();
 
 	void loadCallsign();
+	void showImagePreview();
 };
 
 

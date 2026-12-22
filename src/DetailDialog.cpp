@@ -4,6 +4,10 @@
 #include "SaveFile.h"
 #include "render/CallsignXMLRenderer.h"
 
+#include <QCoreApplication>
+#include <QScreen>
+#include <QVBoxLayout>
+#include <QWebEngineNavigationRequest>
 #include <QWebEngineSettings>
 #include <QWebEngineProfile>
 #include <QHeaderView>
@@ -24,6 +28,15 @@ DetailDialog::DetailDialog(QWidget *parent) : QMainWindow(parent)
 
 	ui.imageBrowser->setAttribute(Qt::WA_AlwaysStackOnTop);
 	ui.imageBrowser->page()->setBackgroundColor(Qt::transparent);
+
+	connect(ui.imageBrowser->page(), &QWebEnginePage::navigationRequested, this,
+			[this](QWebEngineNavigationRequest &request) {
+		if (request.navigationType() == QWebEngineNavigationRequest::LinkClickedNavigation)
+		{
+			request.reject();
+			showImagePreview();
+		}
+	});
 
 	printHandler.setView(&printView);
 
@@ -109,38 +122,37 @@ void DetailDialog::loadCallsign()
 
 	if(!callsign.getImageinfo().empty() && !callsign.getImage().empty())
 	{
-
-		/*
-		QString imageInfo = {callsign.getImageinfo().c_str()};
-		QStringList imageInfoList = imageInfo.split(":");
-
-		int height = imageInfoList.at(0).toInt();
-		int width = imageInfoList.at(1).toInt();
-		 */
-
-		int width = ui.imageBrowser->width();
-		int height = ui.imageBrowser->height();
-
-		QString html = tr(R"html(
-<html style="margin: 0;padding: 0;">
-<body style="margin: 0;padding: 0;text-align: right;">
-<div style="width: %2px;height:%3px;background: url(%1) no-repeat;background-size: contain;background-position: center right;"></div>
-</body>
-</html>
-)html").arg(
-				callsign.getImage().c_str(),
-				std::to_string(width).c_str(),
-				std::to_string(height).c_str()
-		);
-
-		ui.imageBrowser->setHtml(html);
-
-		ui.imageBrowser->page()->setBackgroundColor(Qt::transparent);
+		const auto source = QString::fromStdString(callsign.getImage()).toHtmlEscaped();
+		ui.imageBrowser->setHtml(QStringLiteral(R"html(
+<body style="margin:0; text-align:right; overflow:hidden">
+<a href="https://preview.invalid/" title="%2" style="cursor:zoom-in">
+<img src="%1" style="width:100%; height:100vh; object-fit:contain; object-position:right">
+</a>
+</body>)html").arg(source, tr("Enlarge image").toHtmlEscaped()));
 	}
 	else
 	{
 		ui.imageBrowser->setHtml("");
 	}
+}
+
+void DetailDialog::showImagePreview()
+{
+	auto *dialog = new QDialog(nullptr, Qt::Window);
+	connect(qApp, &QCoreApplication::aboutToQuit, dialog, &QObject::deleteLater);
+	dialog->setAttribute(Qt::WA_DeleteOnClose);
+	dialog->setWindowTitle(tr("%1 image").arg(ui.callsign->text()));
+	dialog->resize(QSize(960, 720).boundedTo(screen()->availableGeometry().size() * 0.8));
+
+	auto *layout = new QVBoxLayout(dialog);
+	layout->setContentsMargins(0, 0, 0, 0);
+	auto *view = new QWebEngineView(dialog);
+	layout->addWidget(view);
+	view->setHtml(QStringLiteral(R"html(
+<body style="margin:0; overflow:hidden; background:#222">
+<img src="%1" style="width:100%; height:100vh; object-fit:contain">
+</body>)html").arg(QString::fromStdString(callsign.getImage()).toHtmlEscaped()));
+	dialog->show();
 }
 
 void DetailDialog::onSavePdfActionTriggered()
